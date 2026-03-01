@@ -11,7 +11,7 @@ export default function Header({ activeTab, onTabChange, uploadCount }) {
         <div className={styles.brand}>
           <span className={styles.brandIcon}>⚖</span>
           <div className={styles.brandText}>
-            <span className={styles.brandName}>LexAI</span>
+            <span className={styles.brandName}>Better Call Chat</span>
             <span className={styles.brandTagline}>Νομική Πλατφόρμα</span>
           </div>
         </div>

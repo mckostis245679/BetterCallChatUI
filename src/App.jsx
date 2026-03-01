@@ -90,10 +90,7 @@ function Workspace() {
           <span className={styles.statusDot} />
           <span>Συνδεδεμένος</span>
           <span className={styles.statusSep}>·</span>
-          <span>LexAI v1.0</span>
-        </div>
-        <div className={styles.statusRight}>
-          <span>Δικηγορικός Σύλλογος Αθηνών</span>
+          <span>Better Call Chat v1.0</span>
         </div>
       </footer>
     </div>
