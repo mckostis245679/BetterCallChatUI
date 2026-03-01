@@ -2,6 +2,12 @@ import { useState, useRef, useCallback, useEffect } from 'react'
 import styles from './FileUpload.module.css'
 import { submitJob, getJob, getJobFiles, TERMINAL_STATUSES } from '../api/upload.js'
 
+const randomUUID = () =>
+  crypto.randomUUID?.() ??
+  '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c =>
+    (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)
+  )
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Label / style maps
 // ─────────────────────────────────────────────────────────────────────────────
@@ -191,7 +197,7 @@ export default function FileUpload({ onJobComplete }) {
 
   const handleFiles = useCallback(async (fileList) => {
     for (const file of Array.from(fileList)) {
-      const localId = crypto.randomUUID()
+      const localId = randomUUID()
 
       setJobs(prev => [{
         localId,

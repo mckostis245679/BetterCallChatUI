@@ -12,6 +12,12 @@
 
 import { USE_MOCK, UPLOAD_URL } from './config.js'
 
+const randomUUID = () =>
+  crypto.randomUUID?.() ??
+  '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c =>
+    (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)
+  )
+
 export const TERMINAL_STATUSES = new Set(['done', 'partial', 'failed'])
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -91,7 +97,7 @@ const _mockStore = new Map()
 async function _mockSubmitJob(file) {
   await _delay(600, 1200) // simulate upload transfer time
 
-  const jobId = crypto.randomUUID()
+  const jobId = randomUUID()
   const fileCount = Math.floor(Math.random() * 7) + 3 // 3–9 files
 
   _mockStore.set(jobId, {
@@ -215,7 +221,7 @@ function _generateMockFiles(jobId, count) {
     }
 
     return {
-      file_id:        crypto.randomUUID(),
+      file_id:        randomUUID(),
       job_id:         jobId,
       filename:       name,
       mime_type:      MIME[ext] ?? 'application/octet-stream',
