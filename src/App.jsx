@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react'
+import { Routes, Route, Navigate } from 'react-router-dom'
 import Header from './components/Header'
 import FileUpload from './components/FileUpload'
 import ChatPanel from './components/ChatPanel'
@@ -6,8 +7,7 @@ import DecisionsPanel from './components/DecisionsPanel'
 import LandingPage from './components/LandingPage'
 import styles from './App.module.css'
 
-export default function App() {
-  const [showLanding, setShowLanding] = useState(true)
+function Workspace() {
   const [activeTab, setActiveTab]   = useState('workspace') // 'workspace' | 'upload'
   const [chatOpen, setChatOpen]     = useState(false)
   const [uploadCount, setUploadCount] = useState(0)
@@ -36,10 +36,6 @@ export default function App() {
   const handleClearResults = useCallback(() => {
     setChatResults(null)
   }, [])
-
-  if (showLanding) {
-    return <LandingPage onEnter={() => setShowLanding(false)} />
-  }
 
   return (
     <div className={styles.app}>
@@ -101,5 +97,15 @@ export default function App() {
         </div>
       </footer>
     </div>
+  )
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/app" element={<Workspace />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   )
 }

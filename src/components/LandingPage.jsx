@@ -1,4 +1,8 @@
-export default function LandingPage({ onEnter }) {
+import { useNavigate } from 'react-router-dom'
+
+export default function LandingPage() {
+  const navigate = useNavigate()
+  const onEnter = () => navigate('/app')
   return (
     <div className="landing">
 
