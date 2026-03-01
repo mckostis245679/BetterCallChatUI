@@ -21,6 +21,11 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
   const [query, setQuery]           = useState('')
   const [selectedId, setSelectedId] = useState(null)
 
+  // ── regular viewer (full fetch on select) ──
+  const [selectedDecision, setSelectedDecision] = useState(null)
+  const [selectedLoading, setSelectedLoading]   = useState(false)
+  const selectedToken = useRef(0)
+
   // ── result-mode viewer ──
   const [resultIdx, setResultIdx]         = useState(null)
   const [resultViewer, setResultViewer]   = useState(null) // { decision, loading }
@@ -52,6 +57,24 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
     }, query ? 350 : 0)
     return () => { cancelled = true; clearTimeout(timer) }
   }, [query])
+
+  // Fetch full decision whenever selectedId changes (regular mode)
+  useEffect(() => {
+    if (!selectedId) { setSelectedDecision(null); return }
+    const token = ++selectedToken.current
+    setSelectedLoading(true)
+    setSelectedDecision(null)
+    fetchDecisionById(selectedId)
+      .then(full => {
+        if (selectedToken.current !== token) return
+        setSelectedDecision(full ?? decisions.find(d => d.id === selectedId) ?? null)
+      })
+      .catch(() => {
+        if (selectedToken.current !== token) return
+        setSelectedDecision(decisions.find(d => d.id === selectedId) ?? null)
+      })
+      .finally(() => { if (selectedToken.current === token) setSelectedLoading(false) })
+  }, [selectedId])
 
   // When chatResults arrive, auto-select first item
   useEffect(() => {
@@ -86,11 +109,10 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
   }
 
   // ── derived ──
-  const inResultsMode = !!chatResults
-  const resultItems   = normalizeItems(chatResults)
-  const regularSelected = decisions.find(d => d.id === selectedId) ?? null
-  const viewerDecision  = inResultsMode ? resultViewer?.decision : regularSelected
-  const viewerLoading   = inResultsMode && (resultViewer?.loading ?? false)
+  const inResultsMode  = !!chatResults
+  const resultItems    = normalizeItems(chatResults)
+  const viewerDecision = inResultsMode ? resultViewer?.decision : selectedDecision
+  const viewerLoading  = inResultsMode ? (resultViewer?.loading ?? false) : selectedLoading
 
   // Reset tab when selected decision changes
   useEffect(() => {
