@@ -27,6 +27,7 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
   const resultToken = useRef(0)
 
   // ── shared viewer state ──
+  const [activeViewerTab, setActiveViewerTab] = useState('metadata')
   const [popup, setPopup]         = useState(null)
   const [highlights, setHighlights] = useState([])
   const bodyRef = useRef(null)
@@ -70,6 +71,7 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
     setResultViewer({ decision: null, loading: true })
     setHighlights([])
     setPopup(null)
+    setActiveViewerTab('metadata')
 
     try {
       if (item.id) {
@@ -89,6 +91,11 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
   const regularSelected = decisions.find(d => d.id === selectedId) ?? null
   const viewerDecision  = inResultsMode ? resultViewer?.decision : regularSelected
   const viewerLoading   = inResultsMode && (resultViewer?.loading ?? false)
+
+  // Reset tab when selected decision changes
+  useEffect(() => {
+    setActiveViewerTab('metadata')
+  }, [viewerDecision?.id])
 
   // ── selection popup handlers ──
   const handleMouseUp = useCallback(() => {
@@ -238,74 +245,176 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
             </div>
           ) : viewerDecision ? (
             <>
-              {/* Metadata header */}
+              {/* Header */}
               <div className={styles.docMeta}>
                 <div className={styles.metaMain}>
                   <h2 className={styles.docTitle}>
-                    {viewerDecision.number ?? viewerDecision.case_number ?? viewerDecision.source_filename}
+                    {viewerDecision.case_number ?? viewerDecision.number ?? viewerDecision.source_filename ?? 'Decision'}
                   </h2>
+                  {viewerDecision.source_filename && (viewerDecision.case_number ?? viewerDecision.number) && (
+                    <p className={styles.docSourceFile}>{viewerDecision.source_filename}</p>
+                  )}
                   <p className={styles.docCourt}>
                     {viewerDecision.court}
-                    {viewerDecision.date ? ` · ${viewerDecision.date}` : ''}
+                    {(viewerDecision.decision_date ?? viewerDecision.date) ? ` · ${viewerDecision.decision_date ?? viewerDecision.date}` : ''}
                   </p>
                 </div>
-                {(viewerDecision.subject ?? viewerDecision.case_type) && (
-                  <span className={styles.docSubjectBadge}>
-                    {viewerDecision.subject ?? viewerDecision.case_type}
-                  </span>
-                )}
               </div>
 
-              {/* Highlights bar */}
-              {highlights.length > 0 && (
-                <div className={styles.highlightsBar}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
-                  </svg>
-                  <span>{highlights.length} επισημάνσεις</span>
-                  <button className={styles.clearHighlights} onClick={() => setHighlights([])}>Εκκαθάριση</button>
+              {/* Extraction error banner */}
+              {viewerDecision.processing_status === 'failed' && viewerDecision.extraction_error && (
+                <div className={styles.errorBanner}>
+                  <strong>Extraction failed:</strong> {viewerDecision.extraction_error}
                 </div>
               )}
 
-              {/* Document body OR metadata fallback */}
-              {viewerDecision.body ? (
-                <div ref={bodyRef} className={styles.docBody} onMouseUp={handleMouseUp}>
-                  <HighlightedText text={viewerDecision.body} highlights={highlights} />
+              {/* Tab bar */}
+              <div className={styles.viewerTabBar}>
+                {[
+                  { key: 'metadata',   label: 'Metadata' },
+                  { key: 'categories', label: `Categories (${viewerDecision.categories?.length ?? 0})` },
+                  { key: 'arguments',  label: `Arguments (${viewerDecision.arguments?.length ?? 0})` },
+                  { key: 'legal_refs', label: `Legal Refs (${viewerDecision.legal_refs?.length ?? 0})` },
+                  { key: 'summary',    label: 'Summary' },
+                  { key: 'full_text',  label: 'Full Text' },
+                ].map(tab => (
+                  <button
+                    key={tab.key}
+                    className={`${styles.viewerTab} ${activeViewerTab === tab.key ? styles.viewerTabActive : ''}`}
+                    onClick={() => setActiveViewerTab(tab.key)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
 
-                  {popup && (
-                    <div
-                      className={styles.selectionPopup}
-                      style={{ left: popup.x, top: popup.y }}
-                    >
-                      <button className={styles.askBtn} onClick={askAbout}>
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              {/* Tab content */}
+              <div className={styles.tabContent}>
+
+                {activeViewerTab === 'metadata' && (
+                  <dl className={styles.metaGrid}>
+                    {[
+                      ['Case Number',    viewerDecision.case_number ?? viewerDecision.number],
+                      ['Case Type',      viewerDecision.case_type ?? viewerDecision.subject],
+                      ['Court',          viewerDecision.court],
+                      ['Judge',          viewerDecision.judge],
+                      ['Plaintiff',      viewerDecision.plaintiff],
+                      ['Defendant',      viewerDecision.defendant],
+                      ['Decision Date',  viewerDecision.decision_date ?? viewerDecision.date],
+                      ['Monetary Award', viewerDecision.monetary_award != null ? String(viewerDecision.monetary_award) : null],
+                      ['Appeal Of',      viewerDecision.appeal_of],
+                      ['Outcome',        viewerDecision.outcome],
+                      ['OCR',            viewerDecision.is_ocr != null ? (viewerDecision.is_ocr ? 'Yes (image PDF)' : 'No (text PDF)') : null],
+                      ['Status',         viewerDecision.processing_status],
+                      ['File',           viewerDecision.source_filename],
+                      ['Uploaded',       viewerDecision.created_at ? new Date(viewerDecision.created_at).toLocaleString() : null],
+                    ].filter(([, v]) => v != null && v !== '').map(([label, value]) => (
+                      <div key={label} className={styles.metaField}>
+                        <dt className={styles.metaFieldLabel}>{label}</dt>
+                        <dd className={styles.metaFieldValue}>{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+
+                {activeViewerTab === 'categories' && (
+                  <div className={styles.categoriesList}>
+                    {(viewerDecision.categories?.length ?? 0) === 0 ? (
+                      <p className={styles.emptyState}>No categories assigned.</p>
+                    ) : (
+                      viewerDecision.categories.map(cat => (
+                        <div key={cat.id} className={styles.categoryItem}>
+                          <span className={styles.categoryMain}>{cat.category}</span>
+                          <span className={styles.categorySep}>/</span>
+                          <span className={styles.categorySub}>{cat.subcategory.replace(/_/g, ' ')}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {activeViewerTab === 'arguments' && (
+                  <div className={styles.argumentsContent}>
+                    {(viewerDecision.arguments?.length ?? 0) === 0 ? (
+                      <p className={styles.emptyState}>No arguments extracted.</p>
+                    ) : (
+                      <>
+                        <ArgSection
+                          title="Plaintiff Arguments"
+                          args={(viewerDecision.arguments ?? []).filter(a => a.side === 'plaintiff')}
+                          side="plaintiff"
+                        />
+                        <ArgSection
+                          title="Defendant Arguments"
+                          args={(viewerDecision.arguments ?? []).filter(a => a.side === 'defendant')}
+                          side="defendant"
+                        />
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {activeViewerTab === 'legal_refs' && (
+                  <div className={styles.legalRefsList}>
+                    {(viewerDecision.legal_refs?.length ?? 0) === 0 ? (
+                      <p className={styles.emptyState}>No legal references extracted.</p>
+                    ) : (
+                      viewerDecision.legal_refs.map(ref => (
+                        <div key={ref.id} className={styles.legalRefItem}>
+                          <span className={styles.legalRefDot}>•</span>
+                          <span>{ref.reference}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {activeViewerTab === 'summary' && (
+                  <div className={styles.summaryContent}>
+                    {viewerDecision.summary ? (
+                      <p className={styles.summaryText}>{viewerDecision.summary}</p>
+                    ) : (
+                      <p className={styles.emptyState}>No summary available.</p>
+                    )}
+                  </div>
+                )}
+
+                {activeViewerTab === 'full_text' && (
+                  <>
+                    {highlights.length > 0 && (
+                      <div className={styles.highlightsBar}>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
                         </svg>
-                        Ερώτηση στο Chat
-                      </button>
-                      <button className={styles.dismissBtn} onClick={dismissPopup}>✕</button>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className={styles.metaFallback}>
-                  {[
-                    ['Court',      viewerDecision.court],
-                    ['Case',       viewerDecision.case_number],
-                    ['Type',       viewerDecision.case_type],
-                    ['Outcome',    viewerDecision.outcome],
-                    ['Plaintiff',  viewerDecision.plaintiff],
-                    ['Defendant',  viewerDecision.defendant],
-                    ['Similarity', viewerDecision.similarity != null ? `${viewerDecision.similarity}%` : null],
-                    ['Categories', viewerDecision.matched_categories?.join(', ')],
-                  ].filter(([, v]) => v).map(([k, v]) => (
-                    <div key={k} className={styles.metaFallbackRow}>
-                      <span className={styles.metaFallbackKey}>{k}</span>
-                      <span className={styles.metaFallbackVal}>{v}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
+                        <span>{highlights.length} επισημάνσεις</span>
+                        <button className={styles.clearHighlights} onClick={() => setHighlights([])}>Εκκαθάριση</button>
+                      </div>
+                    )}
+                    {(viewerDecision.full_text ?? viewerDecision.body) ? (
+                      <div ref={bodyRef} className={styles.fullTextBody} onMouseUp={handleMouseUp}>
+                        <HighlightedText
+                          text={viewerDecision.full_text ?? viewerDecision.body}
+                          highlights={highlights}
+                        />
+                        {popup && (
+                          <div className={styles.selectionPopup} style={{ left: popup.x, top: popup.y }}>
+                            <button className={styles.askBtn} onClick={askAbout}>
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                              </svg>
+                              Ερώτηση στο Chat
+                            </button>
+                            <button className={styles.dismissBtn} onClick={dismissPopup}>✕</button>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <p className={styles.emptyState}>Full text not available.</p>
+                    )}
+                  </>
+                )}
+
+              </div>
             </>
           ) : null}
         </div>
@@ -352,6 +461,29 @@ function ResultItem({ item, mode, active, onClick }) {
         </div>
       )}
     </button>
+  )
+}
+
+// ── ArgSection ────────────────────────────────────────────────────────────
+
+function ArgSection({ title, args, side }) {
+  const sorted = [...args].sort((a, b) => a.position - b.position)
+  return (
+    <div className={`${styles.argSection} ${side === 'plaintiff' ? styles.argPlaintiff : styles.argDefendant}`}>
+      <h4 className={styles.argSectionTitle}>{title}</h4>
+      {sorted.length === 0 ? (
+        <p className={styles.emptyState}>None extracted.</p>
+      ) : (
+        <ol className={styles.argList}>
+          {sorted.map(arg => (
+            <li key={arg.id} className={styles.argItem}>
+              <span className={`${styles.argDot} ${side === 'plaintiff' ? styles.argDotP : styles.argDotD}`} />
+              {arg.argument}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
   )
 }
 

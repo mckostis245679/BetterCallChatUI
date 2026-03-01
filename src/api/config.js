@@ -10,8 +10,8 @@ export const UPLOAD_URL = import.meta.env.VITE_UPLOAD_URL ?? 'http://192.168.20.
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
 
 export const ENDPOINTS = {
-  decisions: import.meta.env.VITE_DECISIONS_URL ?? '/api/decisions',
-  chat:      import.meta.env.VITE_CHAT_URL      ?? '/api/chat',
+  decisions: import.meta.env.VITE_DECISIONS_URL ?? '/api/v1/decisions',
+  chat:      import.meta.env.VITE_CHAT_URL      ?? '/api/v1/chat',
 }
 
 export function mockDelay(min = 600, max = 1400) {
