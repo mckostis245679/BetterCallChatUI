@@ -10,7 +10,7 @@
  * File statuses:         pending | processing | readable | not_readable | failed
  */
 
-import { USE_MOCK, BASE_URL } from './config.js'
+import { USE_MOCK, UPLOAD_URL } from './config.js'
 
 export const TERMINAL_STATUSES = new Set(['done', 'partial', 'failed'])
 
@@ -29,7 +29,7 @@ export async function submitJob(file) {
   const fd = new FormData()
   fd.append('file', file)
 
-  const res = await fetch(`${BASE_URL}/jobs`, { method: 'POST', body: fd })
+  const res = await fetch(`${UPLOAD_URL}/jobs`, { method: 'POST', body: fd })
   if (!res.ok) {
     throw new Error(
       res.status === 400 ? 'Μη έγκυρο αρχείο ZIP' :
@@ -48,7 +48,7 @@ export async function submitJob(file) {
 export async function getJob(jobId) {
   if (USE_MOCK) return _mockGetJob(jobId)
 
-  const res = await fetch(`${BASE_URL}/jobs/${jobId}`)
+  const res = await fetch(`${UPLOAD_URL}/jobs/${jobId}`)
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json()
 }
@@ -69,7 +69,7 @@ export async function getJobFiles(jobId) {
 
   do {
     const params = new URLSearchParams({ page, page_size: PAGE_SIZE })
-    const res = await fetch(`${BASE_URL}/jobs/${jobId}/files?${params}`)
+    const res = await fetch(`${UPLOAD_URL}/jobs/${jobId}/files?${params}`)
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
 

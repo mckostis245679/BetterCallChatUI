@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react'
 import styles from './DecisionsPanel.module.css'
 import { fetchDecisions } from '../api/decisions.js'
 
-export default function DecisionsPanel({ onHighlight }) {
+export default function DecisionsPanel({ onHighlight, chatResults, onClearResults }) {
   const [decisions, setDecisions]   = useState([])
   const [loading, setLoading]       = useState(true)
   const [error, setError]           = useState(null)
@@ -151,9 +151,11 @@ export default function DecisionsPanel({ onHighlight }) {
           )}
         </div>
 
-        {/* Main: document viewer */}
+        {/* Main: document viewer or chat results */}
         <div className={styles.viewer}>
-          {selected && (
+          {chatResults ? (
+            <ChatResultsView results={chatResults} onClose={onClearResults} />
+          ) : selected ? (
             <>
               {/* Decision metadata */}
               <div className={styles.docMeta}>
@@ -200,9 +202,88 @@ export default function DecisionsPanel({ onHighlight }) {
                 )}
               </div>
             </>
-          )}
+          ) : null}
         </div>
       </div>
+    </div>
+  )
+}
+
+// ── ChatResultsView ────────────────────────────────────────────────────────
+
+function ChatResultsView({ results, onClose }) {
+  const { type } = results
+
+  const title = type === 'sql' ? 'Query Results'
+    : type === 'categories' ? 'Category Matches'
+    : 'Similar Decisions'
+
+  const items = type === 'sql' ? (results.results ?? []) : (results.matches ?? [])
+
+  return (
+    <div className={styles.resultsView}>
+      <div className={styles.resultsViewHeader}>
+        <span className={styles.resultsViewTitle}>{title}</span>
+        <button className={styles.resultsViewClose} onClick={onClose}>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+          Back to decisions
+        </button>
+      </div>
+
+      <div className={styles.resultsBody}>
+        {items.length === 0 ? (
+          <p className={styles.resultsEmpty}>No decisions found.</p>
+        ) : (
+          <>
+            <p className={styles.resultsRowCount}>
+              {items.length} result{items.length !== 1 ? 's' : ''}
+            </p>
+            <div className={styles.matchesList}>
+              {items.map((m, i) => (
+                <ResultMatchCard key={m.id ?? i} match={m} mode={type} />
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function ResultMatchCard({ match, mode }) {
+  return (
+    <div className={styles.resultCard}>
+      <div className={styles.resultCardHeader}>
+        <span className={styles.resultCardTitle}>
+          {match.source_filename ?? match.case_number ?? match.id}
+        </span>
+        {mode === 'similarity' && match.similarity != null && (
+          <span className={`${styles.similarityBadge} ${
+            match.similarity >= 80 ? styles.badgeHigh
+            : match.similarity >= 50 ? styles.badgeMid
+            : styles.badgeLow
+          }`}>
+            {match.similarity}%
+          </span>
+        )}
+      </div>
+      <div className={styles.resultCardMeta}>
+        {match.court       && <span><b>Court:</b> {match.court}</span>}
+        {match.case_number && <span><b>Case:</b> {match.case_number}</span>}
+        {match.case_type   && <span><b>Type:</b> {match.case_type}</span>}
+        {match.outcome     && <span><b>Outcome:</b> {match.outcome}</span>}
+        {match.plaintiff   && <span><b>Plaintiff:</b> {match.plaintiff}</span>}
+        {match.defendant   && <span><b>Defendant:</b> {match.defendant}</span>}
+      </div>
+      {mode === 'categories' && match.matched_categories?.length > 0 && (
+        <div className={styles.resultCardTags}>
+          {match.matched_categories.map(cat => (
+            <span key={cat} className={styles.resultCardTag}>{cat}</span>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

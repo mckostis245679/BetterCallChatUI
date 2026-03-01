@@ -3,12 +3,17 @@
  *
  * Public surface:
  *   sendChatMessage(message, history?) → Promise<{ reply: string }>
+ *   chatWithSQL(message, history?)     → Promise<{ answer, sql, results }>
+ *   findByCategories(summary)          → Promise<SummaryMatchResult[]>
+ *   findBySimilarity(summary)          → Promise<SummaryMatchResult[]>
  *
  * The mock implementation returns contextual canned replies based on keyword
  * matching so the UI feels useful during development even without a backend.
  */
 
-import { USE_MOCK, ENDPOINTS, mockDelay } from './config.js'
+import { QUERY_URL, USE_MOCK, ENDPOINTS, mockDelay } from './config.js'
+
+const API_BASE = `${QUERY_URL}/api/v1`
 
 /**
  * @param {string} message
@@ -27,6 +32,67 @@ export async function sendChatMessage(message, history = []) {
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const data = await res.json()
   return { reply: data.reply ?? data.message ?? data.text ?? 'Λήφθηκε η απάντηση.' }
+}
+
+/**
+ * Chat endpoint that returns structured SQL + tabular results.
+ * @param {string} message
+ * @param {{ role: string, content: string }[]} [history]
+ * @returns {Promise<{ answer: string, sql: string|null, results: object[]|null }>}
+ */
+export async function chatWithSQL(message, history = []) {
+  if (USE_MOCK) {
+    const { reply } = await mockSendChatMessage(message, history)
+    return { answer: reply, sql: null, results: null }
+  }
+
+  const res = await fetch(`${API_BASE}/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, history }),
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json()
+}
+
+/**
+ * Classify a case summary and return decisions with matching legal categories.
+ * @param {string} summary
+ * @returns {Promise<SummaryMatchResult[]>}
+ */
+export async function findByCategories(summary) {
+  if (USE_MOCK) {
+    await mockDelay(800, 1500)
+    return []
+  }
+
+  const res = await fetch(`${API_BASE}/chat/find-by-categories`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ summary }),
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json()
+}
+
+/**
+ * Embed a case summary and return semantically similar decisions.
+ * @param {string} summary
+ * @returns {Promise<SummaryMatchResult[]>}
+ */
+export async function findBySimilarity(summary) {
+  if (USE_MOCK) {
+    await mockDelay(800, 1500)
+    return []
+  }
+
+  const res = await fetch(`${API_BASE}/chat/find-by-similarity`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ summary }),
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json()
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

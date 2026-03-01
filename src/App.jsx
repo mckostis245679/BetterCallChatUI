@@ -9,6 +9,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('workspace') // 'workspace' | 'upload'
   const [uploadCount, setUploadCount] = useState(0)
   const [pendingHighlight, setPendingHighlight] = useState(null)
+  const [chatResults, setChatResults] = useState(null)
 
   const handleJobComplete = useCallback((_jobId, files) => {
     const verdicts = files.filter(f => f.is_verdict).length
@@ -23,6 +24,14 @@ export default function App() {
 
   const handleHighlightConsumed = useCallback(() => {
     setPendingHighlight(null)
+  }, [])
+
+  const handleResults = useCallback((results) => {
+    setChatResults(results)
+  }, [])
+
+  const handleClearResults = useCallback(() => {
+    setChatResults(null)
   }, [])
 
   return (
@@ -43,6 +52,7 @@ export default function App() {
               <ChatPanel
                 pendingHighlight={pendingHighlight}
                 onHighlightConsumed={handleHighlightConsumed}
+                onResults={handleResults}
               />
             </div>
 
@@ -51,7 +61,11 @@ export default function App() {
 
             {/* Decisions panel — right two thirds */}
             <div className={styles.decisionsCol}>
-              <DecisionsPanel onHighlight={handleHighlight} />
+              <DecisionsPanel
+                onHighlight={handleHighlight}
+                chatResults={chatResults}
+                onClearResults={handleClearResults}
+              />
             </div>
           </div>
         )}

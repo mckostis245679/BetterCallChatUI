@@ -18,7 +18,7 @@
  * }
  */
 
-import { USE_MOCK, ENDPOINTS, mockDelay } from './config.js'
+import { USE_MOCK, QUERY_URL, ENDPOINTS, mockDelay } from './config.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Public entry points
@@ -32,7 +32,7 @@ import { USE_MOCK, ENDPOINTS, mockDelay } from './config.js'
 export async function fetchDecisions(query = '') {
   if (USE_MOCK) return mockFetchDecisions(query)
 
-  const url = new URL(ENDPOINTS.decisions, location.origin)
+  const url = new URL(ENDPOINTS.decisions, QUERY_URL)
   if (query) url.searchParams.set('q', query)
 
   const res = await fetch(url.toString())
@@ -51,7 +51,7 @@ export async function fetchDecisionById(id) {
     return MOCK_DECISIONS.find(d => d.id === id) ?? null
   }
 
-  const res = await fetch(`${ENDPOINTS.decisions}/${id}`)
+  const res = await fetch(`${QUERY_URL}${ENDPOINTS.decisions}/${id}`)
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   return res.json()
