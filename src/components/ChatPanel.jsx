@@ -5,16 +5,16 @@ import { sendChatMessage, chatWithSQL, findByCategories, findBySimilarity } from
 // ── Constants ──────────────────────────────────────────────────────────────
 
 const SUGGESTIONS = [
-  'Ποιες είναι οι προϋποθέσεις αποδοχής αίτησης αναίρεσης;',
-  'Πώς υπολογίζεται η αποζημίωση λόγω αδικοπραξίας;',
-  'Τι ορίζει η αρχή ne bis in idem;',
-  'Show all decisions from this year',
-  'List decisions where the plaintiff won',
+  'Αποφάσεις του 2024 όπου έγινε δεκτή η αναίρεση',
+  'Αποφάσεις εργατικών διαφορών όπου δικαιώθηκε ο εργαζόμενος',
+  'Αποφάσεις για αδικοπραξία με επιδίκαση αποζημίωσης',
+  'Αποφάσεις Αρείου Πάγου από το 2022 έως το 2024',
+  'Αποφάσεις διαφορών από συμβάσεις έργου τελευταίων 3 ετών',
 ]
 
 const TABS = [
-  { id: 'query',      label: 'Query',            description: 'Ask anything in natural language — get SQL results' },
-  { id: 'categories', label: 'Find by Categories', description: 'Describe your case and find decisions with the same legal taxonomy' },
+  { id: 'query',      label: 'Query Decisions',  description: 'Ask questions about judicial decisions in natural language — filter by date, outcome, parties, legal area, and more' },
+  { id: 'categories', label: 'Find by Category Match', description: 'Describe your case — the AI classifies it and finds decisions with matching legal categories' },
   { id: 'similarity', label: 'Find by Similarity', description: 'Describe your case and find semantically similar decisions' },
 ]
 
@@ -145,7 +145,7 @@ export default function ChatPanel({ pendingHighlight, onHighlightConsumed, onRes
     {
       id: newId(),
       role: 'assistant',
-      text: 'Καλημέρα. Είμαι ο νομικός σας βοηθός. Μπορείτε να με ρωτήσετε για δικαστικές αποφάσεις, νομολογία ή να επισημάνετε κείμενο από τις αποφάσεις και να ζητήσετε περαιτέρω ανάλυση.',
+      text: 'Καλημέρα. Ρωτήστε με οτιδήποτε αφορά τις δικαστικές αποφάσεις — φιλτράρετε ανά ημερομηνία, αποτέλεσμα, διάδικο ή νομικό αντικείμενο, ή επισημάνετε κείμενο από μια απόφαση για περαιτέρω ανάλυση.',
       time: now(),
     }
   ])
