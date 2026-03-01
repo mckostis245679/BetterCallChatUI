@@ -245,11 +245,11 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
                       className={`${styles.decisionCard} ${selectedId === d.id ? styles.active : ''}`}
                       onClick={() => { setSelectedId(d.id); setPopup(null); setHighlights([]) }}
                     >
-                      <div className={styles.cardCourt}>{d.court}</div>
-                      <div className={styles.cardNumber}>{d.number}</div>
-                      <div className={styles.cardSubject}>{d.subject}</div>
-                      <div className={styles.cardDate}>{d.date}</div>
-                      <p className={styles.cardExcerpt}>{d.excerpt}</p>
+                      {d.court && <div className={styles.cardCourt}>{d.court}</div>}
+                      <div className={styles.cardNumber}>{d.case_number ?? d.number ?? d.source_filename ?? `#${d.id}`}</div>
+                      {(d.case_type ?? d.subject) && <div className={styles.cardSubject}>{d.case_type ?? d.subject}</div>}
+                      {(d.decision_date ?? d.date) && <div className={styles.cardDate}>{d.decision_date ?? d.date}</div>}
+                      {(d.summary ?? d.excerpt) && <p className={styles.cardExcerpt}>{d.summary ?? d.excerpt}</p>}
                     </button>
                   ))}
                 </>
@@ -449,7 +449,10 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
 // ── ResultItem (sidebar card for search results) ───────────────────────────
 
 function ResultItem({ item, mode, active, onClick }) {
-  const title = item.source_filename ?? item.case_number ?? item.number ?? `#${item.id}`
+  const title = item.case_number ?? item.number ?? item.source_filename ?? `#${item.id}`
+  const subject = item.case_type ?? item.subject
+  const date = item.decision_date ?? item.date
+  const excerpt = item.summary ?? item.excerpt
   return (
     <button
       className={`${styles.decisionCard} ${active ? styles.active : ''}`}
@@ -457,12 +460,10 @@ function ResultItem({ item, mode, active, onClick }) {
     >
       {item.court && <div className={styles.cardCourt}>{item.court}</div>}
       <div className={styles.cardNumber}>{title}</div>
-      {(item.case_type ?? item.subject) && (
-        <div className={styles.cardSubject}>{item.case_type ?? item.subject}</div>
-      )}
-      {item.outcome && (
-        <div className={styles.cardDate}>{item.outcome}</div>
-      )}
+      {subject  && <div className={styles.cardSubject}>{subject}</div>}
+      {date     && <div className={styles.cardDate}>{date}</div>}
+      {item.outcome && <div className={styles.cardDate}>{item.outcome}</div>}
+      {excerpt  && <p className={styles.cardExcerpt}>{excerpt}</p>}
       {mode === 'similarity' && item.similarity != null && (
         <span className={`${styles.simBadge} ${
           item.similarity >= 80 ? styles.badgeHigh
