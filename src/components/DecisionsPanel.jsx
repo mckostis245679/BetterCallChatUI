@@ -1,23 +1,41 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import styles from './DecisionsPanel.module.css'
-import { fetchDecisions } from '../api/decisions.js'
+import { fetchDecisions, fetchDecisionById } from '../api/decisions.js'
+
+// ── helpers ────────────────────────────────────────────────────────────────
+
+function normalizeItems(chatResults) {
+  if (!chatResults) return []
+  return chatResults.type === 'sql'
+    ? (chatResults.results ?? [])
+    : (chatResults.matches ?? [])
+}
+
+// ── Main component ─────────────────────────────────────────────────────────
 
 export default function DecisionsPanel({ onHighlight, chatResults, onClearResults }) {
+  // ── regular decisions list ──
   const [decisions, setDecisions]   = useState([])
   const [loading, setLoading]       = useState(true)
   const [error, setError]           = useState(null)
   const [query, setQuery]           = useState('')
   const [selectedId, setSelectedId] = useState(null)
+
+  // ── result-mode viewer ──
+  const [resultIdx, setResultIdx]         = useState(null)
+  const [resultViewer, setResultViewer]   = useState(null) // { decision, loading }
+  const resultToken = useRef(0)
+
+  // ── shared viewer state ──
   const [popup, setPopup]         = useState(null)
   const [highlights, setHighlights] = useState([])
   const bodyRef = useRef(null)
 
-  // Load decisions (and re-load on query change with debounce)
+  // Load regular decisions (debounced on query change)
   useEffect(() => {
     let cancelled = false
     setLoading(true)
     setError(null)
-
     const timer = setTimeout(() => {
       fetchDecisions(query)
         .then(data => {
@@ -28,41 +46,64 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
             return stillExists ? prev : (data[0]?.id ?? null)
           })
         })
-        .catch(err => {
-          if (cancelled) return
-          setError(err.message)
-        })
+        .catch(err => { if (!cancelled) setError(err.message) })
         .finally(() => { if (!cancelled) setLoading(false) })
-    }, query ? 350 : 0)  // debounce searches, load immediately on mount
-
+    }, query ? 350 : 0)
     return () => { cancelled = true; clearTimeout(timer) }
   }, [query])
 
-  const selected = decisions.find(d => d.id === selectedId) ?? null
+  // When chatResults arrive, auto-select first item
+  useEffect(() => {
+    if (!chatResults) {
+      setResultIdx(null)
+      setResultViewer(null)
+      return
+    }
+    const items = normalizeItems(chatResults)
+    if (items.length > 0) loadResultItem(0, items[0])
+    else { setResultIdx(null); setResultViewer(null) }
+  }, [chatResults])
 
+  async function loadResultItem(idx, item) {
+    const token = ++resultToken.current
+    setResultIdx(idx)
+    setResultViewer({ decision: null, loading: true })
+    setHighlights([])
+    setPopup(null)
+
+    try {
+      if (item.id) {
+        const full = await fetchDecisionById(item.id)
+        if (resultToken.current !== token) return
+        if (full) { setResultViewer({ decision: full, loading: false }); return }
+      }
+    } catch { /* fall through to metadata view */ }
+
+    if (resultToken.current !== token) return
+    setResultViewer({ decision: item, loading: false })
+  }
+
+  // ── derived ──
+  const inResultsMode = !!chatResults
+  const resultItems   = normalizeItems(chatResults)
+  const regularSelected = decisions.find(d => d.id === selectedId) ?? null
+  const viewerDecision  = inResultsMode ? resultViewer?.decision : regularSelected
+  const viewerLoading   = inResultsMode && (resultViewer?.loading ?? false)
+
+  // ── selection popup handlers ──
   const handleMouseUp = useCallback(() => {
     const sel = window.getSelection()
-    if (!sel || sel.isCollapsed) {
-      setPopup(null)
-      return
-    }
+    if (!sel || sel.isCollapsed) { setPopup(null); return }
     const text = sel.toString().trim()
-    if (text.length < 10) {
-      setPopup(null)
-      return
-    }
-
-    // Position popup near the selection end
+    if (text.length < 10) { setPopup(null); return }
     const range = sel.getRangeAt(0)
-    const rect = range.getBoundingClientRect()
+    const rect  = range.getBoundingClientRect()
     const containerRect = bodyRef.current?.getBoundingClientRect()
-
     if (!containerRect) return
-
     setPopup({
       text,
       x: rect.left - containerRect.left + rect.width / 2,
-      y: rect.top - containerRect.top - 8,
+      y: rect.top  - containerRect.top  - 8,
     })
   }, [])
 
@@ -79,6 +120,7 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
     window.getSelection()?.removeAllRanges()
   }
 
+  // ── render ──
   return (
     <div className={styles.panel}>
       {/* Panel header */}
@@ -97,73 +139,121 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
       </div>
 
       <div className={styles.content}>
-        {/* Sidebar: search + decisions list */}
-        <div className={styles.sidebar}>
-          <div className={styles.searchBox}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-            <input
-              className={styles.searchInput}
-              type="text"
-              placeholder="Αναζήτηση αποφάσεων…"
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-            />
-            {query && (
-              <button className={styles.searchClear} onClick={() => setQuery('')}>✕</button>
-            )}
-          </div>
 
-          {loading && (
-            <div className={styles.sidebarState}>
-              <span className={styles.sidebarSpinner} />
-              <span>Φόρτωση…</span>
-            </div>
-          )}
-          {error && (
-            <div className={`${styles.sidebarState} ${styles.sidebarError}`}>
-              Σφάλμα φόρτωσης: {error}
-            </div>
-          )}
-          {!loading && !error && (
+        {/* ── Sidebar ── */}
+        <div className={styles.sidebar}>
+          {inResultsMode ? (
+            // Results mode: show matched/queried decisions
             <>
-              <p className={styles.sidebarLabel}>
-                Αποτελέσματα ({decisions.length})
-              </p>
-              {decisions.length === 0 && (
-                <p className={styles.sidebarEmpty}>Δεν βρέθηκαν αποφάσεις</p>
-              )}
-              {decisions.map(d => (
-                <button
-                  key={d.id}
-                  className={`${styles.decisionCard} ${selectedId === d.id ? styles.active : ''}`}
-                  onClick={() => { setSelectedId(d.id); setPopup(null) }}
-                >
-                  <div className={styles.cardCourt}>{d.court}</div>
-                  <div className={styles.cardNumber}>{d.number}</div>
-                  <div className={styles.cardSubject}>{d.subject}</div>
-                  <div className={styles.cardDate}>{d.date}</div>
-                  <p className={styles.cardExcerpt}>{d.excerpt}</p>
+              <div className={styles.resultsHeader}>
+                <button className={styles.backBtn} onClick={onClearResults}>
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <polyline points="15 18 9 12 15 6"/>
+                  </svg>
+                  Back
                 </button>
+                <span className={styles.resultsLabel}>
+                  {chatResults.type === 'sql' ? 'Query Results'
+                    : chatResults.type === 'categories' ? 'Category Matches'
+                    : 'Similar Decisions'}
+                </span>
+                <span className={styles.resultsBadge}>{resultItems.length}</span>
+              </div>
+
+              {resultItems.length === 0 && (
+                <p className={styles.sidebarEmpty}>No results found.</p>
+              )}
+
+              {resultItems.map((item, idx) => (
+                <ResultItem
+                  key={item.id ?? idx}
+                  item={item}
+                  mode={chatResults.type}
+                  active={resultIdx === idx}
+                  onClick={() => loadResultItem(idx, item)}
+                />
               ))}
+            </>
+          ) : (
+            // Normal mode: full decisions list with search
+            <>
+              <div className={styles.searchBox}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                </svg>
+                <input
+                  className={styles.searchInput}
+                  type="text"
+                  placeholder="Αναζήτηση αποφάσεων…"
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                />
+                {query && (
+                  <button className={styles.searchClear} onClick={() => setQuery('')}>✕</button>
+                )}
+              </div>
+
+              {loading && (
+                <div className={styles.sidebarState}>
+                  <span className={styles.sidebarSpinner} />
+                  <span>Φόρτωση…</span>
+                </div>
+              )}
+              {error && (
+                <div className={`${styles.sidebarState} ${styles.sidebarError}`}>
+                  Σφάλμα φόρτωσης: {error}
+                </div>
+              )}
+              {!loading && !error && (
+                <>
+                  <p className={styles.sidebarLabel}>Αποτελέσματα ({decisions.length})</p>
+                  {decisions.length === 0 && (
+                    <p className={styles.sidebarEmpty}>Δεν βρέθηκαν αποφάσεις</p>
+                  )}
+                  {decisions.map(d => (
+                    <button
+                      key={d.id}
+                      className={`${styles.decisionCard} ${selectedId === d.id ? styles.active : ''}`}
+                      onClick={() => { setSelectedId(d.id); setPopup(null); setHighlights([]) }}
+                    >
+                      <div className={styles.cardCourt}>{d.court}</div>
+                      <div className={styles.cardNumber}>{d.number}</div>
+                      <div className={styles.cardSubject}>{d.subject}</div>
+                      <div className={styles.cardDate}>{d.date}</div>
+                      <p className={styles.cardExcerpt}>{d.excerpt}</p>
+                    </button>
+                  ))}
+                </>
+              )}
             </>
           )}
         </div>
 
-        {/* Main: document viewer or chat results */}
+        {/* ── Viewer ── */}
         <div className={styles.viewer}>
-          {chatResults ? (
-            <ChatResultsView results={chatResults} onClose={onClearResults} />
-          ) : selected ? (
+          {viewerLoading ? (
+            <div className={styles.viewerLoading}>
+              <span className={styles.sidebarSpinner} />
+              <span>Loading…</span>
+            </div>
+          ) : viewerDecision ? (
             <>
-              {/* Decision metadata */}
+              {/* Metadata header */}
               <div className={styles.docMeta}>
                 <div className={styles.metaMain}>
-                  <h2 className={styles.docTitle}>{selected.number}</h2>
-                  <p className={styles.docCourt}>{selected.court} · {selected.date}</p>
+                  <h2 className={styles.docTitle}>
+                    {viewerDecision.number ?? viewerDecision.case_number ?? viewerDecision.source_filename}
+                  </h2>
+                  <p className={styles.docCourt}>
+                    {viewerDecision.court}
+                    {viewerDecision.date ? ` · ${viewerDecision.date}` : ''}
+                  </p>
                 </div>
-                <span className={styles.docSubjectBadge}>{selected.subject}</span>
+                {(viewerDecision.subject ?? viewerDecision.case_type) && (
+                  <span className={styles.docSubjectBadge}>
+                    {viewerDecision.subject ?? viewerDecision.case_type}
+                  </span>
+                )}
               </div>
 
               {/* Highlights bar */}
@@ -177,124 +267,101 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
                 </div>
               )}
 
-              {/* Document body */}
-              <div
-                ref={bodyRef}
-                className={styles.docBody}
-                onMouseUp={handleMouseUp}
-              >
-                <HighlightedText text={selected.body} highlights={highlights} />
+              {/* Document body OR metadata fallback */}
+              {viewerDecision.body ? (
+                <div ref={bodyRef} className={styles.docBody} onMouseUp={handleMouseUp}>
+                  <HighlightedText text={viewerDecision.body} highlights={highlights} />
 
-                {/* Selection popup */}
-                {popup && (
-                  <div
-                    className={styles.selectionPopup}
-                    style={{ left: popup.x, top: popup.y }}
-                  >
-                    <button className={styles.askBtn} onClick={askAbout}>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                      </svg>
-                      Ερώτηση στο Chat
-                    </button>
-                    <button className={styles.dismissBtn} onClick={dismissPopup}>✕</button>
-                  </div>
-                )}
-              </div>
+                  {popup && (
+                    <div
+                      className={styles.selectionPopup}
+                      style={{ left: popup.x, top: popup.y }}
+                    >
+                      <button className={styles.askBtn} onClick={askAbout}>
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                        </svg>
+                        Ερώτηση στο Chat
+                      </button>
+                      <button className={styles.dismissBtn} onClick={dismissPopup}>✕</button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className={styles.metaFallback}>
+                  {[
+                    ['Court',      viewerDecision.court],
+                    ['Case',       viewerDecision.case_number],
+                    ['Type',       viewerDecision.case_type],
+                    ['Outcome',    viewerDecision.outcome],
+                    ['Plaintiff',  viewerDecision.plaintiff],
+                    ['Defendant',  viewerDecision.defendant],
+                    ['Similarity', viewerDecision.similarity != null ? `${viewerDecision.similarity}%` : null],
+                    ['Categories', viewerDecision.matched_categories?.join(', ')],
+                  ].filter(([, v]) => v).map(([k, v]) => (
+                    <div key={k} className={styles.metaFallbackRow}>
+                      <span className={styles.metaFallbackKey}>{k}</span>
+                      <span className={styles.metaFallbackVal}>{v}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </>
           ) : null}
         </div>
+
       </div>
     </div>
   )
 }
 
-// ── ChatResultsView ────────────────────────────────────────────────────────
+// ── ResultItem (sidebar card for search results) ───────────────────────────
 
-function ChatResultsView({ results, onClose }) {
-  const { type } = results
-
-  const title = type === 'sql' ? 'Query Results'
-    : type === 'categories' ? 'Category Matches'
-    : 'Similar Decisions'
-
-  const items = type === 'sql' ? (results.results ?? []) : (results.matches ?? [])
-
+function ResultItem({ item, mode, active, onClick }) {
+  const title = item.source_filename ?? item.case_number ?? item.number ?? `#${item.id}`
   return (
-    <div className={styles.resultsView}>
-      <div className={styles.resultsViewHeader}>
-        <span className={styles.resultsViewTitle}>{title}</span>
-        <button className={styles.resultsViewClose} onClick={onClose}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-          </svg>
-          Back to decisions
-        </button>
-      </div>
-
-      <div className={styles.resultsBody}>
-        {items.length === 0 ? (
-          <p className={styles.resultsEmpty}>No decisions found.</p>
-        ) : (
-          <>
-            <p className={styles.resultsRowCount}>
-              {items.length} result{items.length !== 1 ? 's' : ''}
-            </p>
-            <div className={styles.matchesList}>
-              {items.map((m, i) => (
-                <ResultMatchCard key={m.id ?? i} match={m} mode={type} />
-              ))}
-            </div>
-          </>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function ResultMatchCard({ match, mode }) {
-  return (
-    <div className={styles.resultCard}>
-      <div className={styles.resultCardHeader}>
-        <span className={styles.resultCardTitle}>
-          {match.source_filename ?? match.case_number ?? match.id}
+    <button
+      className={`${styles.decisionCard} ${active ? styles.active : ''}`}
+      onClick={onClick}
+    >
+      {item.court && <div className={styles.cardCourt}>{item.court}</div>}
+      <div className={styles.cardNumber}>{title}</div>
+      {(item.case_type ?? item.subject) && (
+        <div className={styles.cardSubject}>{item.case_type ?? item.subject}</div>
+      )}
+      {item.outcome && (
+        <div className={styles.cardDate}>{item.outcome}</div>
+      )}
+      {mode === 'similarity' && item.similarity != null && (
+        <span className={`${styles.simBadge} ${
+          item.similarity >= 80 ? styles.badgeHigh
+          : item.similarity >= 50 ? styles.badgeMid
+          : styles.badgeLow
+        }`}>
+          {item.similarity}%
         </span>
-        {mode === 'similarity' && match.similarity != null && (
-          <span className={`${styles.similarityBadge} ${
-            match.similarity >= 80 ? styles.badgeHigh
-            : match.similarity >= 50 ? styles.badgeMid
-            : styles.badgeLow
-          }`}>
-            {match.similarity}%
-          </span>
-        )}
-      </div>
-      <div className={styles.resultCardMeta}>
-        {match.court       && <span><b>Court:</b> {match.court}</span>}
-        {match.case_number && <span><b>Case:</b> {match.case_number}</span>}
-        {match.case_type   && <span><b>Type:</b> {match.case_type}</span>}
-        {match.outcome     && <span><b>Outcome:</b> {match.outcome}</span>}
-        {match.plaintiff   && <span><b>Plaintiff:</b> {match.plaintiff}</span>}
-        {match.defendant   && <span><b>Defendant:</b> {match.defendant}</span>}
-      </div>
-      {mode === 'categories' && match.matched_categories?.length > 0 && (
-        <div className={styles.resultCardTags}>
-          {match.matched_categories.map(cat => (
-            <span key={cat} className={styles.resultCardTag}>{cat}</span>
+      )}
+      {mode === 'categories' && item.matched_categories?.length > 0 && (
+        <div className={styles.catTagsRow}>
+          {item.matched_categories.slice(0, 3).map(c => (
+            <span key={c} className={styles.catTag}>{c}</span>
           ))}
+          {item.matched_categories.length > 3 && (
+            <span className={styles.catTagMore}>+{item.matched_categories.length - 3}</span>
+          )}
         </div>
       )}
-    </div>
+    </button>
   )
 }
 
-// Renders text with highlights
+// ── HighlightedText ────────────────────────────────────────────────────────
+
 function HighlightedText({ text, highlights }) {
   if (!highlights.length) {
     return <pre className={styles.docText}>{text}</pre>
   }
 
-  // Split text by highlighted segments
   let parts = [{ text, highlighted: false }]
 
   highlights.forEach(h => {
