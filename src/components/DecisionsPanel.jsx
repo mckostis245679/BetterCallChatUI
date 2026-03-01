@@ -32,7 +32,7 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
   const resultToken = useRef(0)
 
   // ── shared viewer state ──
-  const [activeViewerTab, setActiveViewerTab] = useState('metadata')
+  const [activeViewerTab, setActiveViewerTab] = useState('summary')
   const [popup, setPopup]         = useState(null)
   const [highlights, setHighlights] = useState([])
   const bodyRef = useRef(null)
@@ -94,7 +94,7 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
     setResultViewer({ decision: null, loading: true })
     setHighlights([])
     setPopup(null)
-    setActiveViewerTab('metadata')
+    setActiveViewerTab('summary')
 
     try {
       if (item.id) {
@@ -116,7 +116,7 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
 
   // Reset tab when selected decision changes
   useEffect(() => {
-    setActiveViewerTab('metadata')
+    setActiveViewerTab('summary')
   }, [viewerDecision?.id])
 
   // ── selection popup handlers ──
@@ -293,11 +293,11 @@ export default function DecisionsPanel({ onHighlight, chatResults, onClearResult
               {/* Tab bar */}
               <div className={styles.viewerTabBar}>
                 {[
+                  { key: 'summary',    label: 'Summary' },
                   { key: 'metadata',   label: 'Metadata' },
                   { key: 'categories', label: `Categories (${viewerDecision.categories?.length ?? 0})` },
                   { key: 'arguments',  label: `Arguments (${viewerDecision.arguments?.length ?? 0})` },
                   { key: 'legal_refs', label: `Legal Refs (${viewerDecision.legal_refs?.length ?? 0})` },
-                  { key: 'summary',    label: 'Summary' },
                   { key: 'full_text',  label: 'Full Text' },
                 ].map(tab => (
                   <button
