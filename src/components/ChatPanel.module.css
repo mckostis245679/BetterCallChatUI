@@ -37,6 +37,12 @@
   animation: pulse 2s ease infinite;
 }
 
+.panelHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .clearChat {
   color: rgba(255,255,255,0.5);
   padding: 4px;
@@ -44,6 +50,14 @@
   transition: all 0.15s;
 }
 .clearChat:hover { color: var(--white); background: rgba(255,255,255,0.1); }
+
+.closeBtn {
+  color: rgba(255,255,255,0.5);
+  padding: 4px;
+  border-radius: 4px;
+  transition: all 0.15s;
+}
+.closeBtn:hover { color: var(--white); background: rgba(255,255,255,0.1); }
 
 /* Messages */
 .messages {

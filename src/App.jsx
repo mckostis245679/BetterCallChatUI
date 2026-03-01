@@ -6,7 +6,8 @@ import DecisionsPanel from './components/DecisionsPanel'
 import styles from './App.module.css'
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('workspace') // 'workspace' | 'upload'
+  const [activeTab, setActiveTab]   = useState('workspace') // 'workspace' | 'upload'
+  const [chatOpen, setChatOpen]     = useState(false)
   const [uploadCount, setUploadCount] = useState(0)
   const [pendingHighlight, setPendingHighlight] = useState(null)
   const [chatResults, setChatResults] = useState(null)
@@ -18,8 +19,8 @@ export default function App() {
 
   const handleHighlight = useCallback((text) => {
     setPendingHighlight(text)
-    // Switch to workspace if not already there
     setActiveTab('workspace')
+    setChatOpen(true)
   }, [])
 
   const handleHighlightConsumed = useCallback(() => {
@@ -47,20 +48,7 @@ export default function App() {
           <FileUpload onJobComplete={handleJobComplete} />
         ) : (
           <div className={styles.workspace}>
-            {/* Chat panel — left third */}
-            <div className={styles.chatCol}>
-              <ChatPanel
-                pendingHighlight={pendingHighlight}
-                onHighlightConsumed={handleHighlightConsumed}
-                onResults={handleResults}
-              />
-            </div>
-
-            {/* Resizer handle (visual only) */}
-            <div className={styles.resizer} />
-
-            {/* Decisions panel — right two thirds */}
-            <div className={styles.decisionsCol}>
+            <div className={styles.decisionsMain}>
               <DecisionsPanel
                 onHighlight={handleHighlight}
                 chatResults={chatResults}
@@ -71,7 +59,30 @@ export default function App() {
         )}
       </main>
 
-      {/* Status bar */}
+      {/* Chat overlay */}
+      {chatOpen && (
+        <div className={styles.chatBackdrop} onClick={() => setChatOpen(false)} />
+      )}
+      <div className={`${styles.chatOverlay} ${chatOpen ? styles.chatOverlayOpen : ''}`}>
+        <ChatPanel
+          pendingHighlight={pendingHighlight}
+          onHighlightConsumed={handleHighlightConsumed}
+          onResults={handleResults}
+          onClose={() => setChatOpen(false)}
+        />
+      </div>
+
+      {/* Floating chat button */}
+      <button
+        className={`${styles.chatFab} ${chatOpen ? styles.chatFabActive : ''}`}
+        onClick={() => setChatOpen(v => !v)}
+        title="Νομικός Βοηθός ΤΝ"
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+      </button>
+
       <footer className={styles.statusBar}>
         <div className={styles.statusLeft}>
           <span className={styles.statusDot} />
